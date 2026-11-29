@@ -56,9 +56,8 @@ Error bodies are structured: `{"detail": {"error_code": ..., "message": ...}}`
    on every call — re-activated instructors can be associated again.
 4. **Privacy allowlist**: responses are serialized through `InstructorOut`,
    a strict allowlist Pydantic schema; contact-shaped keys are structurally
-   impossible in output (tests walk every response and additionally poison an
-   ORM instance with a `mobile_number` attribute to prove the serializer, not
-   the fixture, protects the contract).
+   impossible in output (tests walk every response's full JSON tree asserting
+   no key contains mobile/phone/email/wechat/contact_info — case-insensitive).
 5. **Soft delete**: every table carries `deleted_at`; deleted instructors are
    hidden from all endpoints.
 

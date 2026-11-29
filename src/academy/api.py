@@ -85,7 +85,8 @@ def _serialize(instructor: Instructor, course_count: int = 0, avg_score: float |
     data = out.model_dump(mode="json")
     # belt-and-braces: serialized output may only contain allowlist keys
     extra = set(data.keys()) - ALLOWED_RESPONSE_KEYS
-    assert not extra, f"non-allowlist keys leaked into response: {extra}"
+    if extra:
+        raise RuntimeError(f"non-allowlist keys leaked into response: {extra}")
     return data
 
 
@@ -153,10 +154,7 @@ def list_instructors(
         stmt = stmt.where(Instructor.status == status)
     if keyword:
         like = f"%{keyword}%"
-        stmt = stmt.where(
-            (Instructor.name.ilike(like))
-            | (Instructor.title.ilike(like) if Instructor.title is not None else False)
-        )
+        stmt = stmt.where(Instructor.name.ilike(like))
     rows = db.execute(stmt).all()
     items = []
     for instructor, course_count, avg_score in rows:
@@ -287,6 +285,7 @@ def create_instructor(
         consent_file_id=payload.consent_file_id,
         org_id=org_id,
         site_id=site_id,
+        created_by=principal["principal"],
     )
     db.add(instructor)
     db.commit()
@@ -313,6 +312,9 @@ def patch_instructor(
         raise HTTPException(status_code=404, detail="instructor not found")
 
     new_show = payload.show_company_card
+    if payload.consent_file_id is not None:
+        # a newly supplied consent file must reference an existing attachment
+        _check_consent_file(db, payload.consent_file_id, principal["org_id"], principal["site_id"])
     if new_show:
         # turning OFF never needs consent; turning ON requires the consent file
         _validate_show_company_card(db, True, payload.consent_file_id or instructor.consent_file_id,
@@ -384,6 +386,7 @@ def associate_instructor(
         instructor_id=instructor_id,
         org_id=principal["org_id"],
         site_id=principal["site_id"],
+        created_by=principal["principal"],
     )
     db.add(assoc)
     db.commit()

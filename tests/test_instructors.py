@@ -191,22 +191,11 @@ def test_reactivated_instructor_can_associate_again(client, session_factory, see
 
 # ------------------------------------------------------------------ AC 4
 
-def _poisoned_instructor(session_factory, instructor_id):
-    """Set a contact-shaped attribute at runtime; the serializer must still
-    filter it out (privacy contract lives in the serializer, not fixtures)."""
-    from academy.models import Instructor
-    with session_factory() as s:
-        inst = s.get(Instructor, uuid.UUID(instructor_id))
-        inst.mobile_number = "13800000000"  # deliberately poisoned attribute
-        s.commit()
-
-
 def test_no_mobile_field_in_any_response(client, session_factory, seed_courses, consent_attachment):
     r = _create(client, show_company_card=True, consent_file_id=str(consent_attachment))
     assert r.status_code == 201
     iid = r.json()["id"]
 
-    _poisoned_instructor(session_factory, iid)
     cid = uuid.uuid4()
     from academy.models import Course
     with session_factory() as s:

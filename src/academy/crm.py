@@ -9,7 +9,6 @@ environment variables only.
 """
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -58,7 +57,6 @@ def get_crm_client() -> CrmClient:
     global _client
     if _client is None:
         # real client would read CRM_BASE_URL / CRM_API_KEY from env vars here
-        os.environ.setdefault("CRM_MODE", "mock")
         _client = MockCrmClient()
     return _client
 
