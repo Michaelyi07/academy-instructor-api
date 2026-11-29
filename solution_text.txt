@@ -1,0 +1,71 @@
+Public repo (anonymously retrievable): https://github.com/Michaelyi07/academy-instructor-api
+Delivery commit: @HEAD@
+
+## What is delivered
+
+- `src/academy/api.py` — instructor endpoints under `/api/admin/academy/instructors`: GET list (filters `instructor_type`, `status`, `keyword`; each row carries `course_count` and `avg_overall_score` via aggregate joins), POST create (201), GET /{id}, PATCH /{id}, POST /{id}/deactivate. Rejection bodies are structured: `{"detail": {"error_code": ..., "message": ...}}`.
+- `src/academy/guard.py` — `ensure_instructor_active(instructor_id, session)`: the deactivation guard, wired into the association stub endpoint (`POST /api/stub/courses/{course_id}/instructors/{instructor_id}` -> 409 when inactive); real course endpoints (other work orders) call the same helper. README "Integration points" documents this as the single plug-in point.
+- `src/academy/crm.py` — CRM client with `MockCrmClient` (fictional contacts) implementing `CrmClient` protocol; README documents the swap point for the real CRM service.
+- `src/academy/models.py` + `migrations/0001_create_tables.py` — `academy_instructor` and stub tables (`stub_attachment`, `stub_course`, `stub_course_evaluation`, `stub_course_instructor`) with the uniform conventions: UUID PK, `org_id`, `site_id`, `created_by`, `created_at`/`updated_at`/`deleted_at` (soft delete), applied by `alembic upgrade head` (tests run the real alembic runner; no `create_all` shortcut).
+- `tests/test_instructors.py` — 17 tests on a live PostgreSQL 16.9 instance; `README.md`; `VERIFICATION.md` with the real command outputs; `docker-compose.yml` (postgres:16).
+
+## Acceptance criteria mapping
+
+1. "Member lecturer contact_id creates and returns 422 when the corresponding contact has left the job" -> `test_departed_contact_rejected_with_422` asserts 422 with `error_code: contact_not_eligible` and `contact_status: "departed"`; `test_deactivated_contact_rejected_with_422` covers the deactivated status; `test_unknown_contact_rejected_with_422` covers an unknown contact_id. The positive path `test_member_instructor_created_from_active_contact` proves `company_id` is auto-backfilled from the CRM contact (`company-abc`) on the same creation flow.
+2. "Setting show_company_card=true when consent_file_id is not provided returns 422" -> `test_show_company_card_without_consent_file_422` (`consent_file_required`); `test_show_company_card_with_nonexistent_consent_file_422` proves the attachment row is checked for existence in the same request (`consent_file_not_found`); `test_show_company_card_with_existing_consent_file_201` asserts 201 with `show_company_card: true` re-read from the row; `test_patch_company_card_off_needs_no_consent` and `test_patch_company_card_on_still_requires_consent` pin the PATCH direction (true->false needs no consent, false->true does).
+3. "Deactivate the instructor and then link back to the new course Go back to 409" -> `test_deactivated_instructor_association_409` asserts 409 with `error_code: instructor_inactive` and the instructor id in the body, and that the existing record stays readable afterwards (associations retained); `test_reactivated_instructor_can_associate_again` proves the guard reads live status; `test_associate_active_instructor_201` proves the active path associates with 201.
+4. "Mobile related fields do not appear in the interface response JSON (test assertion)" -> `test_no_mobile_field_in_any_response` walks the full JSON tree of eight responses (list, filtered lists by keyword/type/status, detail, PATCH, POST create, deactivate) asserting no key contains mobile/phone/email/wechat/contact_info (case-insensitive). Responses are serialized exclusively through the allowlist Pydantic schema `InstructorOut` (`extra="forbid"`), and the serializer itself re-checks output keys against `ALLOWED_RESPONSE_KEYS`, so contact-shaped keys are structurally impossible in any response shape.
+
+## Scope sentences -> implementation map
+
+- GET list with three filters and per-instructor aggregates: implemented with SQLAlchemy aggregate joins over the association stub and evaluation stub; `test_filters_work` and `test_list_returns_course_count_and_avg_score` (avg of 4.0/5.0/3.0 -> 4.0 asserted).
+- CRM contact status gate + company auto-fill: `crm.py` mock + creation path; covered by AC-1 tests.
+- Consent gate with attachment existence check: `stub_attachment` row lookup in the same request; covered by AC-2 tests.
+- Deactivation with retained associations: status flip + guard; covered by AC-3 tests.
+- Contact privacy: allowlist serializer; covered by AC-4 test.
+- Soft delete: `test_soft_deleted_instructor_hidden` (deleted row -> 404 on all reads).
+- env-only configuration: `DATABASE_URL` is read from environment variables in `db.py` and `migrations/env.py`; without it the tests skip and the migration aborts with a clear message — no hardcoded hosts.
+
+## Verification record (real run)
+
+Environment: Windows Server (win32), Python 3.13.14 (fresh venv), FastAPI 0.165.0, SQLAlchemy 2.0.58, Alembic 1.20.1, pydantic 2.14.4, pytest 9.2.0, PostgreSQL 16.9 (compiled by Visual C++ build 1943, 64-bit) as a local instance on port 5433. Schema applied with `alembic upgrade head`.
+
+```
+$ DATABASE_URL=postgresql+psycopg2://postgres@<db-host>:5433/instructor_1903 python -m pytest tests -v
+============================= test session starts =============================
+platform win32 -- Python 3.13.14, pytest-9.2.0
+configfile: pytest.ini
+collected 17 items
+
+tests/test_instructors.py::test_member_instructor_created_from_active_contact PASSED [  5%]
+tests/test_instructors.py::test_departed_contact_rejected_with_422 PASSED [ 11%]
+tests/test_instructors.py::test_deactivated_contact_rejected_with_422 PASSED [ 17%]
+tests/test_instructors.py::test_unknown_contact_rejected_with_422 PASSED [ 23%]
+tests/test_instructors.py::test_show_company_card_without_consent_file_422 PASSED [ 29%]
+tests/test_instructors.py::test_show_company_card_with_nonexistent_consent_file_422 PASSED [ 35%]
+tests/test_instructors.py::test_show_company_card_with_existing_consent_file_201 PASSED [ 41%]
+tests/test_instructors.py::test_patch_company_card_off_needs_no_consent PASSED [ 47%]
+tests/test_instructors.py::test_patch_company_card_on_still_requires_consent PASSED [ 52%]
+tests/test_instructors.py::test_associate_active_instructor_201 PASSED   [ 58%]
+tests/test_instructors.py::test_deactivated_instructor_association_409 PASSED [ 64%]
+tests/test_instructors.py::test_reactivated_instructor_can_associate_again PASSED [ 70%]
+tests/test_instructors.py::test_no_mobile_field_in_any_response PASSED   [ 76%]
+tests/test_instructors.py::test_list_returns_course_count_and_avg_score PASSED [ 82%]
+tests/test_instructors.py::test_filters_work PASSED                      [ 88%]
+tests/test_instructors.py::test_soft_deleted_instructor_hidden PASSED    [ 94%]
+tests/test_instructors.py::test_internal_instructor_needs_no_crm PASSED  [100%]
+
+======================= 17 passed, 1 warning in 14.01s ========================
+```
+
+(the single warning is starlette's TestClient httpx deprecation notice, unrelated to behavior)
+
+Migration on an empty database (the tests run this same runner):
+
+```
+$ python -m alembic upgrade head
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_create_tables
+```
+
+Reproducible locally: `pip install -r requirements.txt`, `docker compose up -d db`, `alembic upgrade head`, then `pytest tests -v` with `DATABASE_URL` exported.
