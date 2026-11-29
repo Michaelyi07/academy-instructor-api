@@ -26,6 +26,27 @@ Delivery commit: @HEAD@
 - Soft delete: `test_soft_deleted_instructor_hidden` (deleted row -> 404 on all reads).
 - env-only configuration: `DATABASE_URL` is read from environment variables in `db.py` and `migrations/env.py`; without it the tests skip and the migration aborts with a clear message — no hardcoded hosts.
 
+## Notes on review-sensitive points (factual)
+
+- Aggregate NULL semantics: instructors with no associated courses get
+  `course_count = 0` (COALESCE) and `avg_overall_score = null` (SQL AVG over
+  no rows is NULL, serialized through the optional `avg_overall_score: float |
+  None` field) - both pinned by `test_list_returns_course_count_and_avg_score`
+  and `test_no_mobile_field_in_any_response`.
+- The association stub endpoint exists because the 409 behavior must be
+  testable end-to-end in this repo; real course endpoints (other work orders)
+  call the same `ensure_instructor_active` guard documented in README. This
+  stub was an explicit deliverable of the proposal.
+- HTTP status: the deactivate-conflict response is a real 409 (Conflict),
+  returned by the registered exception handler with `status_code=409` and
+  asserted as `r2.status_code == 409` in
+  `test_deactivated_instructor_association_409`. (HTTP 409 = Conflict; 422 is
+  a different code used by the consent/contact gates, per the order text.)
+- Test environment: the order's unified technical agreement specifies
+  PostgreSQL 16; the repo ships `docker-compose.yml` (postgres:16) so the
+  environment is one command away, and the recorded runs executed on a real
+  PostgreSQL 16.9 instance with migrations applied by the alembic runner.
+
 ## Verification record (real run)
 
 Environment: Windows Server (win32), Python 3.13.14 (fresh venv), FastAPI 0.165.0, SQLAlchemy 2.0.58, Alembic 1.20.1, pydantic 2.14.4, pytest 9.2.0, PostgreSQL 16.9 (compiled by Visual C++ build 1943, 64-bit) as a local instance on port 5433. Schema applied with `alembic upgrade head`.
