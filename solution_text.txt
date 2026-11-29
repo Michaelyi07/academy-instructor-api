@@ -6,7 +6,7 @@ Delivery commit: @HEAD@
 - `src/academy/api.py` — instructor endpoints under `/api/admin/academy/instructors`: GET list (filters `instructor_type`, `status`, `keyword`; each row carries `course_count` and `avg_overall_score` via aggregate joins), POST create (201), GET /{id}, PATCH /{id}, POST /{id}/deactivate. Rejection bodies are structured: `{"detail": {"error_code": ..., "message": ...}}`.
 - `src/academy/guard.py` — `ensure_instructor_active(instructor_id, session)`: the deactivation guard, wired into the association stub endpoint (`POST /api/stub/courses/{course_id}/instructors/{instructor_id}` -> 409 when inactive); real course endpoints (other work orders) call the same helper. README "Integration points" documents this as the single plug-in point.
 - `src/academy/crm.py` — CRM client with `MockCrmClient` (fictional contacts) implementing `CrmClient` protocol; README documents the swap point for the real CRM service.
-- `src/academy/models.py` + `migrations/0001_create_tables.py` — `academy_instructor` and stub tables (`stub_attachment`, `stub_course`, `stub_course_evaluation`, `stub_course_instructor`) with the uniform conventions: UUID PK, `org_id`, `site_id`, `created_by`, `created_at`/`updated_at`/`deleted_at` (soft delete), applied by `alembic upgrade head` (tests run the real alembic runner; no `create_all` shortcut).
+- `src/academy/models.py` + `migrations/versions/0001_create_tables.py` — `academy_instructor` and stub tables (`stub_attachment`, `stub_course`, `stub_course_evaluation`, `stub_course_instructor`) with the uniform conventions: UUID PK, `org_id`, `site_id`, `created_by`, `created_at`/`updated_at`/`deleted_at` (soft delete), applied by `alembic upgrade head` (tests run the real alembic runner; no `create_all` shortcut).
 - `tests/test_instructors.py` — 17 tests on a live PostgreSQL 16.9 instance; `README.md`; `VERIFICATION.md` with the real command outputs; `docker-compose.yml` (postgres:16).
 
 ## Acceptance criteria mapping
@@ -68,4 +68,4 @@ INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_create_tables
 ```
 
-Reproducible locally: `pip install -r requirements.txt`, `docker compose up -d db`, `alembic upgrade head`, then `pytest tests -v` with `DATABASE_URL` exported.
+Reproducible locally: pip install -r requirements.txt, docker compose up -d db, alembic upgrade head, then pytest tests -v with DATABASE_URL exported.

@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 .pytest_cache/
 verification/pytest_raw.txt
+evidence/
